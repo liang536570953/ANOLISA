@@ -211,6 +211,14 @@ def _err(msg: str) -> str:
     return _json({"success": False, "error": msg})
 
 
+def _optional_str_arg(args: Dict[str, Any], field: str) -> Tuple[str, Optional[str]]:
+    """Return (stripped_value, None) or ("", error_json) for non-string args."""
+    val = args.get(field, "")
+    if not isinstance(val, str):
+        return "", _err(f"'{field}' must be a string")
+    return val.strip(), None
+
+
 # ---------------------------------------------------------------------------
 # Runtime gate
 # ---------------------------------------------------------------------------
@@ -545,7 +553,9 @@ def handle_ws_ckpt_config(args: Dict[str, Any], **_kwargs) -> str:
     if action not in ("update", "set"):
         return _err(f'Unknown action: {action}. Use "view" or "update".')
 
-    key = (args.get("key") or "").strip()
+    key, key_err = _optional_str_arg(args, "key")
+    if key_err:
+        return key_err
     value = args.get("value")
     if not key:
         return _err(
@@ -795,14 +805,17 @@ def handle_ws_ckpt_checkpoint(args: Dict[str, Any], **_kwargs) -> str:
     if not snapshot_id:
         return _err("'id' is required")
 
+    raw_message, msg_err = _optional_str_arg(args, "message")
+    if msg_err:
+        return msg_err
+    message = raw_message or "manual checkpoint"
+
     workspace, ws_err = _resolve_workspace(args)
     if ws_err:
         return ws_err
     _, rejection = _resolve_and_check_workspace_cwd(workspace)
     if rejection:
         return rejection
-
-    message = (args.get("message") or "").strip() or "manual checkpoint"
 
     cmd = [
         "ws-ckpt",
@@ -819,7 +832,9 @@ def handle_ws_ckpt_rollback(
     args: Dict[str, Any], session_id: str = "", **_kwargs: Any
 ) -> str:
     """Handle ws-ckpt-rollback tool call."""
-    target = (args.get("target") or "").strip()
+    target, target_err = _optional_str_arg(args, "target")
+    if target_err:
+        return target_err
     num_ancestors = args.get("num_ancestors")
     preview_arg = args.get("preview", False)
     if isinstance(preview_arg, str):
@@ -944,8 +959,12 @@ def handle_ws_ckpt_list(args: Dict[str, Any], **_kwargs) -> str:
 
 def handle_ws_ckpt_diff(args: Dict[str, Any], **_kwargs) -> str:
     """Handle ws-ckpt-diff tool call."""
-    from_id = (args.get("from") or "").strip()
-    to_id = (args.get("to") or "").strip()
+    from_id, from_err = _optional_str_arg(args, "from")
+    if from_err:
+        return from_err
+    to_id, to_err = _optional_str_arg(args, "to")
+    if to_err:
+        return to_err
     if not from_id:
         return _err("'from' is required")
 
@@ -966,7 +985,9 @@ def handle_ws_ckpt_diff(args: Dict[str, Any], **_kwargs) -> str:
 
 def handle_ws_ckpt_delete(args: Dict[str, Any], **_kwargs) -> str:
     """Handle ws-ckpt-delete tool call."""
-    snapshot = (args.get("snapshot") or "").strip()
+    snapshot, snap_err = _optional_str_arg(args, "snapshot")
+    if snap_err:
+        return snap_err
     if not snapshot:
         return _err("'snapshot' is required")
 
